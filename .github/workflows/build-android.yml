@@ -263,6 +263,27 @@ jobs:
           fi
           cat "$GITHUB_WORKSPACE/collect.json"
 
+      # Step 12.5: Print APK signing certificate fingerprints
+      - name: Show APK signing certificate SHA-1 and SHA-256
+        if: steps.collect.outputs.apk_count != '0' && steps.collect.outputs.apk_count != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          APKSIGNER=$(find "$ANDROID_SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -1)
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner was not found in Android SDK build-tools."
+            exit 1
+          fi
+          shopt -s nullglob
+          for apk in "$GITHUB_WORKSPACE/output"/*.apk; do
+            echo "## Signing certificate: $(basename "$apk")" >> "$GITHUB_STEP_SUMMARY"
+            "$APKSIGNER" verify --print-certs "$apk" | tee /tmp/apksigner-certs.txt
+            SHA1=$(sed -n 's/^Signer #1 certificate SHA-1 digest: //p' /tmp/apksigner-certs.txt | head -1)
+            SHA256=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' /tmp/apksigner-certs.txt | head -1)
+            echo "SHA-1: ${SHA1:-not found}" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "SHA-256: ${SHA256:-not found}" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+
       # Step 13: Upload APK
       - name: Upload APK artifact
         if: steps.collect.outputs.apk_count != '0' && steps.collect.outputs.apk_count != ''
